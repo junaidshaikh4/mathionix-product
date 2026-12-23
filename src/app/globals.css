@@ -98,6 +98,7 @@ button[type=submit]:disabled::before { content: ""; width: 14px; height: 14px; b
 .tile .muted { max-width: 38ch; }
 .tile-list { margin: 1rem 0 1.5rem; display: grid; gap: .4rem; font-size: .9375rem; }
 .tile-list li { display: flex; gap: .6rem; } .tile-list li::before { content: ""; width: 5px; height: 5px; margin-top: .65em; border-radius: 50%; background: var(--accent); flex: none; }
+.tile .btn-secondary { border-color: var(--ink); }
 .tile .frame { margin: auto 0 0; width: 100%; max-width: none; }
 
 /* tabs */

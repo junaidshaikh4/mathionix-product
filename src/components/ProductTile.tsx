@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ButtonLink } from "./ButtonLink";
 import { Frame } from "./Frame";
 import type { Product } from "@/lib/products";
 
@@ -10,9 +10,9 @@ export function ProductTile({ product: p, index }: { product: Product; index: nu
       <h3>{p.name}</h3>
       <p className="muted">{p.short_description}</p>
       <ul className="tile-list">{p.features.slice(0, 3).map((f, i) => <li key={`${i}-${f}`}>{f}</li>)}</ul>
-      <div className="actions" style={{ marginTop: 0, marginBottom: "2rem", gap: "1.5rem" }}>
-        <Link className="link-arrow" href={`/products/${p.slug}`}>Explore product</Link>
-        <Link className="link-arrow" href="/contact">Request a demo</Link>
+      <div className="actions" style={{ marginTop: 0, marginBottom: "2rem" }}>
+        <ButtonLink href={`/products/${p.slug}`}>Explore product</ButtonLink>
+        <ButtonLink href="/contact" variant="secondary">Request a demo</ButtonLink>
       </div>
       <Frame file={p.cover} alt={`${p.name} interface`} title={p.name} />
     </article>
