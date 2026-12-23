@@ -125,12 +125,11 @@ export async function setStatus(id: number, status: Status) {
   if (r === 0) throw new Error("Product not found.");
 }
 
-/** Only archived products can be permanently deleted. Returns image URLs to remove. */
+/** Permanently deletes a product of any status (callers confirm first). Returns image URLs to remove. */
 export function deleteProduct(id: number): Promise<string[]> {
   return tx(async (db) => {
-    const p = await db.one<{ status: Status; logo: string | null; cover: string | null }>("SELECT status,logo,cover FROM products WHERE id = ?", id);
+    const p = await db.one<{ logo: string | null; cover: string | null }>("SELECT logo,cover FROM products WHERE id = ?", id);
     if (!p) throw new Error("Product not found.");
-    if (p.status !== "archived") throw new Error("Archive the product before deleting it.");
     const files = (await db.q<{ file: string }>("SELECT file FROM product_media WHERE product_id = ?", id)).map((m) => m.file);
     await db.run("DELETE FROM products WHERE id = ?", id);
     return [...files, p.logo, p.cover].filter((f): f is string => !!f);

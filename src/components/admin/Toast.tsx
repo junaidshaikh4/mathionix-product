@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 const MESSAGES: Record<string, [string, "ok" | "bad"]> = {
   saved: ["Changes saved.", "ok"], published: ["Product published.", "ok"], draft: ["Product moved to drafts.", "ok"],
   archived: ["Product archived.", "ok"], deleted: ["Product deleted.", "ok"],
-  archive_first: ["Archive the product before deleting it.", "bad"], error: ["Something went wrong. Please try again.", "bad"],
+  error: ["Something went wrong. Please try again.", "bad"],
   self: ["You cannot change your own role or deactivate yourself.", "bad"], last_super: ["At least one active Super Admin is required.", "bad"],
 };
 

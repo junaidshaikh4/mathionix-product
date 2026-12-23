@@ -77,3 +77,4 @@ legend { font-weight: 600; font-size: .875rem; padding: 0 .4rem; }
 .faq-row { display: grid; grid-template-columns: 1fr 1.5fr auto; gap: .5rem; margin-bottom: .75rem; align-items: start; }
 .faq-row input, .faq-row textarea { min-height: 44px; padding: .5rem .75rem; font: inherit; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--card); width: 100%; }
 @media (max-width: 900px) { .faq-row { grid-template-columns: 1fr; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

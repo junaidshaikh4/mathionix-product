@@ -91,12 +91,12 @@ describe("products and public visibility", () => {
     await L.products.saveProduct(input({ slug: "faq", status: "published", faqs: [{ question: "Only", answer: "One" }] }), noMedia, id, v);
     expect((await L.products.getProductById(id))!.faqs).toEqual([{ question: "Only", answer: "One" }]);
   });
-  it("only archived products can be deleted", async () => {
-    const { id } = await L.products.saveProduct(input({ slug: "del" }), noMedia);
-    await expect(L.products.deleteProduct(id)).rejects.toThrow(/Archive/);
-    await L.products.setStatus(id, "archived");
-    await L.products.deleteProduct(id);
+  it("deletes a product of any status, with its items, FAQs and media", async () => {
+    const { id } = await L.products.saveProduct(input({ slug: "del", status: "published", faqs: [{ question: "Q", answer: "A" }] }), { addShots: ["https://res.cloudinary.com/demo/image/upload/v1/mathionix/s.webp"], removeShotIds: [] });
+    const files = await L.products.deleteProduct(id);
+    expect(files).toEqual(["https://res.cloudinary.com/demo/image/upload/v1/mathionix/s.webp"]);
     expect(await L.products.getProductById(id)).toBeUndefined();
+    await expect(L.products.deleteProduct(id)).rejects.toThrow(/not found/);
   });
   it("dashboard stats come from the database", async () => {
     const s = await L.products.dashboardStats();

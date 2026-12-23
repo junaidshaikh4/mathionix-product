@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { ConfirmButton } from "@/components/admin/ConfirmButton";
 import { Pagination } from "@/components/admin/Pagination";
 import { listProducts } from "@/lib/products";
 import { requireAdmin } from "@/lib/session";
+import { deleteProductAction } from "../actions";
 
 export const metadata = { title: "Products" };
 
@@ -15,13 +17,14 @@ export default async function Products({ searchParams }: { searchParams: Promise
       <form className="filters" role="search"><input name="q" defaultValue={q} placeholder="Search name or slug" aria-label="Search products" /><button className="btn btn-secondary">Search</button></form>
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>Name</th><th>Category</th><th>Status</th><th>Order</th><th>Updated</th></tr></thead>
+          <thead><tr><th>Name</th><th>Category</th><th>Status</th><th>Order</th><th>Updated</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {rows.map((p) => (
               <tr key={p.id}>
                 <td><Link href={`/admin/products/${p.id}`}>{p.name}</Link><br /><small className="muted">/{p.slug}</small></td>
                 <td>{p.category}</td><td><span className={`badge badge-${p.status}`}>{p.status}</span></td><td>{p.display_order}</td>
                 <td>{new Date(p.updated_at).toLocaleDateString("en-GB")}</td>
+                <td><form action={deleteProductAction}><input type="hidden" name="id" value={p.id} /><ConfirmButton label="Delete" confirmLabel="Yes, delete" danger /></form></td>
               </tr>
             ))}
           </tbody>

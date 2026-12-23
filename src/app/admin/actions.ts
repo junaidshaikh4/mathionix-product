@@ -127,7 +127,7 @@ export async function deleteProductAction(fd: FormData) {
   try {
     files = await deleteProduct(id);
   } catch (e) {
-    redirect(`/admin/products/${id}?msg=${userMessage(e).startsWith("Archive") ? "archive_first" : "error"}`);
+    redirect(`/admin/products/${id}?msg=error`);
   }
   await removeFiles(files);
   await audit(admin.id, "product.delete", `#${id}`);
