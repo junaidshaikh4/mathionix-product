@@ -3,5 +3,6 @@ import path from "node:path";
 
 export default defineConfig({
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
-  test: { include: ["tests/**/*.test.ts"] },
+  // scrypt hashing is deliberately slow and the first test also boots the embedded database.
+  test: { include: ["tests/**/*.test.ts"], testTimeout: 30_000 },
 });
