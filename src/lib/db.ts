@@ -85,7 +85,9 @@ async function connect(): Promise<Engine> {
   const url = process.env.DATABASE_URL;
   if (url) {
     pg.types.setTypeParser(20, Number); // BIGINT → number (timestamps and counts fit in 2^53)
-    const pool = new pg.Pool({ connectionString: url, max: 3 });
+    const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
+    // shortcut: encrypted but the server certificate is not verified (managed poolers use their own CA), pin the CA when you can.
+    const pool = new pg.Pool({ connectionString: url, max: 3, ssl: local ? undefined : { rejectUnauthorized: false } });
     const runner = (c: pg.Pool | pg.PoolClient): Runner => ({
       query: async (sql, params) => { const res = await c.query(sql, params); return { rows: res.rows, count: res.rowCount ?? 0 }; },
       script: async (sql) => { await c.query(sql); },
