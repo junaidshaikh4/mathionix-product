@@ -32,7 +32,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .skip:focus { left: 0; }
 
 /* sections */
-.sec { padding: clamp(4rem, 9vw, 7.5rem) 0; }
+.sec { padding-block: clamp(4rem, 9vw, 7.5rem); }
 .sec-tight { padding-top: 0; }
 .sec-head { display: grid; grid-template-columns: 1.2fr 1fr; gap: clamp(1.5rem, 5vw, 5rem); align-items: end; margin-bottom: clamp(2rem, 5vw, 3.5rem); }
 .sec-head h2, .sec-head p { margin: 0; }
@@ -237,3 +237,8 @@ button[type=submit]:disabled::before { content: ""; width: 14px; height: 14px; b
   .win-text { width: 92%; }
   .demo-btn { left: 4%; bottom: 4%; }
 }
+.thumbs { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; margin-top: 1rem; }
+.thumb { width: 132px; padding: 0; overflow: hidden; cursor: pointer; background: var(--dark); border: 2px solid transparent; border-radius: var(--r-sm); opacity: .65; transition: opacity .2s var(--ease), border-color .2s var(--ease), transform .2s var(--ease); }
+.thumb:hover { opacity: 1; transform: translateY(-2px); } .thumb[aria-current="true"] { opacity: 1; border-color: var(--accent); }
+.thumb img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top left; }
+@media (min-width: 701px) { .win-wide { left: 6%; top: 7%; width: 88%; } }
