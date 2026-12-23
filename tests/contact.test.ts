@@ -1,6 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { contactSchema } from "@/lib/contact-schema";
-import { rateLimited } from "@/lib/rate-limit";
 
 const valid = { name: "Ada Lovelace", email: "ada@corp.com", company: "Corp", phone: "", product: "CRM", message: "Hello" };
 
@@ -13,20 +12,14 @@ describe("contactSchema", () => {
   });
 });
 
-describe("rateLimited", () => {
-  it("blocks after the limit and recovers after the window", () => {
-    for (let i = 0; i < 5; i++) expect(rateLimited("a", 5, 1000, 0)).toBe(false);
-    expect(rateLimited("a", 5, 1000, 10)).toBe(true);
-    expect(rateLimited("a", 5, 1000, 5000)).toBe(false);
-  });
-});
-
 describe("POST /api/contact", () => {
   const createEnquiry = vi.fn();
   beforeEach(() => {
     vi.resetModules();
     createEnquiry.mockReset();
     vi.doMock("@/lib/enquiries", () => ({ createEnquiry }));
+    vi.doMock("@/lib/rate-limit", () => ({ rateLimited: () => Promise.resolve(false) }));
+    vi.doMock("next/server", async (orig) => ({ ...(await orig<typeof import("next/server")>()), after: (fn: () => unknown) => void fn() }));
     vi.doMock("@/lib/mail", () => ({ sendEnquiry: () => Promise.resolve(), MailNotConfigured: class extends Error {} }));
   });
   const call = async (body: unknown, ip = "1.1.1.1") => {

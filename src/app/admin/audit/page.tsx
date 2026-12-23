@@ -5,7 +5,7 @@ export const metadata = { title: "Audit log" };
 
 export default async function Audit() {
   await requireAdmin("users");
-  const rows = recentAudit(200);
+  const rows = await recentAudit(200);
   return (
     <>
       <h1>Audit log</h1>

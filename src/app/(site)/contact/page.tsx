@@ -4,8 +4,8 @@ import { pageMeta } from "@/lib/metadata";
 
 export const metadata = pageMeta("Contact and Book a Demo", "Request a demo or send a business enquiry.", "/contact");
 
-export default function Contact() {
-  const { contact_email } = getContent();
+export default async function Contact() {
+  const { contact_email } = await getContent();
   return (
     <section className="container page-head narrow">
       <h1>Book a demo</h1>

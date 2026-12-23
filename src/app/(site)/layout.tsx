@@ -9,14 +9,13 @@ import { getPublishedProducts } from "@/lib/products";
 // Content comes from the database and changes in /admin; reads are local and cheap, so pages render per request.
 export const dynamic = "force-dynamic";
 
-export function generateMetadata(): Metadata {
-  const c = getContent();
+export async function generateMetadata(): Promise<Metadata> {
+  const c = await getContent();
   return { title: { default: c.seo_title, template: "%s | Mathionix" }, description: c.seo_description };
 }
 
-export default function SiteLayout({ children }: { children: React.ReactNode }) {
-  const c = getContent();
-  const products = getPublishedProducts();
+export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+  const [c, products] = await Promise.all([getContent(), getPublishedProducts()]);
   return (
     <>
       <a href="#main" className="skip">Skip to content</a>

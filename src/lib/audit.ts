@@ -1,7 +1,7 @@
 import { q, run } from "./db";
 
-export const audit = (adminId: number | null, action: string, target = "") =>
-  void run("INSERT INTO audit_logs (admin_id, action, target, created_at) VALUES (?,?,?,?)", adminId, action, target.slice(0, 200), Date.now());
+export const audit = async (adminId: number | null, action: string, target = "") =>
+  void (await run("INSERT INTO audit_logs (admin_id, action, target, created_at) VALUES (?,?,?,?)", adminId, action, target.slice(0, 200), Date.now()));
 
 export const recentAudit = (limit = 100) =>
   q<{ id: number; action: string; target: string; created_at: number; email: string | null }>(

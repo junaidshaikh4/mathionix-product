@@ -9,9 +9,8 @@ import { security, workSteps } from "@/content/site";
 import { getContent } from "@/lib/content";
 import { getPublishedProducts } from "@/lib/products";
 
-export default function Home() {
-  const c = getContent();
-  const products = getPublishedProducts();
+export default async function Home() {
+  const [c, products] = await Promise.all([getContent(), getPublishedProducts()]);
   const hero = products.find((p) => p.cover);
   return (
     <>

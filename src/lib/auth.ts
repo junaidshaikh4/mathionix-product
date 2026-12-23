@@ -1,5 +1,5 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { one, q, run, tx } from "./db";
+import { insert, one, q, run, tx } from "./db";
 
 export const ROLES = ["super_admin", "content_manager", "enquiry_manager"] as const;
 export type Role = (typeof ROLES)[number];
@@ -36,55 +36,55 @@ export function validatePassword(pw: string): string | null {
 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 
-export function createAdmin(email: string, name: string, role: Role, password: string): number {
+export async function createAdmin(email: string, name: string, role: Role, password: string): Promise<number> {
   const bad = validatePassword(password);
   if (bad) throw new Error(bad);
-  return Number(run("INSERT INTO admins (email,name,password_hash,role,created_at) VALUES (?,?,?,?,?)", email.toLowerCase(), name, hashPassword(password), role, Date.now()).lastInsertRowid);
+  return insert("INSERT INTO admins (email,name,password_hash,role,created_at) VALUES (?,?,?,?,?)", email.toLowerCase(), name, hashPassword(password), role, Date.now());
 }
 
 /** Returns a session token, or null for any failure (no detail leaked: unknown user, bad password, locked, inactive). */
-export function login(email: string, password: string, now = Date.now()): string | null {
-  const a = one<Admin & { password_hash: string; failed_count: number; locked_until: number }>("SELECT * FROM admins WHERE email = ?", email.toLowerCase());
+export async function login(email: string, password: string, now = Date.now()): Promise<string | null> {
+  const a = await one<Admin & { password_hash: string; failed_count: number; locked_until: number }>("SELECT * FROM admins WHERE email = ?", email.toLowerCase());
   const ok = verifyPassword(password, a?.password_hash ?? DUMMY);
   if (!a || !a.active || a.locked_until > now) return null;
   if (!ok) {
     const fails = a.failed_count + 1;
-    run("UPDATE admins SET failed_count = ?, locked_until = ? WHERE id = ?", fails >= MAX_FAILS ? 0 : fails, fails >= MAX_FAILS ? now + LOCK_MS : 0, a.id);
+    await run("UPDATE admins SET failed_count = ?, locked_until = ? WHERE id = ?", fails >= MAX_FAILS ? 0 : fails, fails >= MAX_FAILS ? now + LOCK_MS : 0, a.id);
     return null;
   }
-  run("UPDATE admins SET failed_count = 0, locked_until = 0 WHERE id = ?", a.id);
+  await run("UPDATE admins SET failed_count = 0, locked_until = 0 WHERE id = ?", a.id);
   const token = randomBytes(32).toString("base64url");
-  run("DELETE FROM sessions WHERE expires_at < ?", now);
-  run("INSERT INTO sessions (token_hash, admin_id, expires_at) VALUES (?,?,?)", sha(token), a.id, now + SESSION_MS);
+  await run("DELETE FROM sessions WHERE expires_at < ?", now);
+  await run("INSERT INTO sessions (token_hash, admin_id, expires_at) VALUES (?,?,?)", sha(token), a.id, now + SESSION_MS);
   return token;
 }
 
-export function adminByToken(token: string, now = Date.now()): Admin | undefined {
+export function adminByToken(token: string, now = Date.now()): Promise<Admin | undefined> {
   return one<Admin>(
     "SELECT a.id,a.email,a.name,a.role,a.active FROM sessions s JOIN admins a ON a.id = s.admin_id WHERE s.token_hash = ? AND s.expires_at > ? AND a.active = 1",
     sha(token), now,
   );
 }
-export const destroySession = (token: string) => run("DELETE FROM sessions WHERE token_hash = ?", sha(token));
+export const destroySession = async (token: string) => void (await run("DELETE FROM sessions WHERE token_hash = ?", sha(token)));
 export const SESSION_SECONDS = SESSION_MS / 1000;
 
 // --- user management (callers must have checked the "users" permission) ---
 export const listAdmins = () => q<Admin & { created_at: number }>("SELECT id,email,name,role,active,created_at FROM admins ORDER BY id");
 
 export function setRoleActive(id: number, role: Role, active: boolean) {
-  tx(() => {
-    const target = one<Admin>("SELECT id,role,active FROM admins WHERE id = ?", id);
+  return tx(async (db) => {
+    const target = await db.one<Admin>("SELECT id,role,active FROM admins WHERE id = ?", id);
     if (!target) throw new Error("User not found.");
-    const others = one<{ n: number }>("SELECT COUNT(*) AS n FROM admins WHERE role='super_admin' AND active=1 AND id != ?", id)!.n;
+    const others = (await db.one<{ n: number }>("SELECT COUNT(*) AS n FROM admins WHERE role='super_admin' AND active=1 AND id != ?", id))!.n;
     if (target.role === "super_admin" && target.active && (role !== "super_admin" || !active) && others === 0)
       throw new Error("At least one active Super Admin is required.");
-    run("UPDATE admins SET role = ?, active = ? WHERE id = ?", role, active ? 1 : 0, id);
-    if (!active) run("DELETE FROM sessions WHERE admin_id = ?", id);
+    await db.run("UPDATE admins SET role = ?, active = ? WHERE id = ?", role, active ? 1 : 0, id);
+    if (!active) await db.run("DELETE FROM sessions WHERE admin_id = ?", id);
   });
 }
-export function resetPassword(id: number, password: string) {
+export async function resetPassword(id: number, password: string) {
   const bad = validatePassword(password);
   if (bad) throw new Error(bad);
-  run("UPDATE admins SET password_hash = ?, failed_count = 0, locked_until = 0 WHERE id = ?", hashPassword(password), id);
-  run("DELETE FROM sessions WHERE admin_id = ?", id);
+  await run("UPDATE admins SET password_hash = ?, failed_count = 0, locked_until = 0 WHERE id = ?", hashPassword(password), id);
+  await run("DELETE FROM sessions WHERE admin_id = ?", id);
 }

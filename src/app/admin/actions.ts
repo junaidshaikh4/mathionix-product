@@ -18,7 +18,7 @@ export type FormState = { error?: string } | null;
 /** Known app errors are shown as-is; database/library errors are logged and replaced with a generic message. */
 function userMessage(e: unknown): string {
   const msg = e instanceof Error ? e.message : "";
-  if (msg.includes("UNIQUE")) return "That value is already in use (slug or email).";
+  if ((e as { code?: string })?.code === "23505" || msg.includes("UNIQUE")) return "That value is already in use (slug or email).";
   if (e instanceof Error && !("code" in e) && msg) return msg;
   console.error("admin action failed", e);
   return "Something went wrong. Please try again.";
@@ -30,22 +30,22 @@ const done = () => revalidatePath("/", "layout");
 export async function loginAction(_: FormState, fd: FormData): Promise<FormState> {
   const h = await headers();
   const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (rateLimited(`login:${ip}`, 10, 15 * 60_000)) return { error: "Too many attempts. Try again later." };
+  if (await rateLimited(`login:${ip}`, 10, 15 * 60_000)) return { error: "Too many attempts. Try again later." };
   const email = str(fd, "email").trim();
-  const token = login(email, str(fd, "password"));
+  const token = await login(email, str(fd, "password"));
   if (!token) return { error: "Invalid email or password, or the account is temporarily locked." };
   await setSessionCookie(token);
-  const admin = adminByToken(token)!;
-  audit(admin.id, "login");
+  const admin = (await adminByToken(token))!;
+  await audit(admin.id, "login");
   redirect("/admin");
 }
 
 export async function logoutAction() {
   const a = await requireAdmin();
   const t = await readSessionToken();
-  if (t) destroySession(t);
+  if (t) await destroySession(t);
   await clearSessionCookie();
-  audit(a.id, "logout");
+  await audit(a.id, "logout");
   redirect("/admin/login");
 }
 
@@ -98,8 +98,8 @@ export async function saveProductAction(_: FormState, fd: FormData): Promise<For
     if (Number(fd.get("existing_shots") ?? 0) - media.removeShotIds.length + shots.length > MAX_SHOTS) throw new Error(`At most ${MAX_SHOTS} screenshots.`);
     for (const f of shots) { const n = await storeImage(f); stored.push(n); media.addShots.push(n); }
 
-    const r = saveProduct(parsed.data, media, id, Number(fd.get("version")));
-    audit(admin.id, id ? "product.update" : "product.create", `${parsed.data.slug} (${parsed.data.status})`);
+    const r = await saveProduct(parsed.data, media, id, Number(fd.get("version")));
+    await audit(admin.id, id ? "product.update" : "product.create", `${parsed.data.slug} (${parsed.data.status})`);
     await removeFiles(r.obsolete);
     savedId = r.id;
   } catch (e) {
@@ -114,8 +114,8 @@ export async function setStatusAction(fd: FormData) {
   const admin = await requireAdmin("content");
   const id = Number(fd.get("id"));
   const status = z.enum(["draft", "published", "archived"]).parse(fd.get("status"));
-  setStatus(id, status);
-  audit(admin.id, `product.${status}`, `#${id}`);
+  await setStatus(id, status);
+  await audit(admin.id, `product.${status}`, `#${id}`);
   done();
   redirect(`/admin/products/${id}?msg=${status}`);
 }
@@ -125,12 +125,12 @@ export async function deleteProductAction(fd: FormData) {
   const id = Number(fd.get("id"));
   let files: string[];
   try {
-    files = deleteProduct(id);
+    files = await deleteProduct(id);
   } catch (e) {
     redirect(`/admin/products/${id}?msg=${userMessage(e).startsWith("Archive") ? "archive_first" : "error"}`);
   }
   await removeFiles(files);
-  audit(admin.id, "product.delete", `#${id}`);
+  await audit(admin.id, "product.delete", `#${id}`);
   done();
   redirect("/admin/products?msg=deleted");
 }
@@ -141,8 +141,8 @@ export async function saveContentAction(_: FormState, fd: FormData): Promise<For
   const { values, errors } = validateContent(Object.fromEntries(CONTENT_FIELDS.map((f) => [f.key, str(fd, f.key)])));
   const first = Object.entries(errors)[0];
   if (first) return { error: `${CONTENT_FIELDS.find((f) => f.key === first[0])!.label}: ${first[1]}` };
-  saveContent(values);
-  audit(admin.id, "content.update");
+  await saveContent(values);
+  await audit(admin.id, "content.update");
   done();
   redirect("/admin/content?msg=saved");
 }
@@ -153,8 +153,8 @@ export async function updateEnquiryAction(fd: FormData) {
   const id = Number(fd.get("id"));
   const status = str(fd, "status") as EnquiryStatus;
   if (!STATUSES.includes(status)) throw new Error("Invalid status.");
-  updateEnquiry(id, status, str(fd, "notes"));
-  audit(admin.id, "enquiry.update", `#${id} → ${status}`);
+  await updateEnquiry(id, status, str(fd, "notes"));
+  await audit(admin.id, "enquiry.update", `#${id} → ${status}`);
   redirect(`/admin/enquiries/${id}?msg=saved`);
 }
 
@@ -166,11 +166,11 @@ export async function createUserAction(_: FormState, fd: FormData): Promise<Form
   const p = userSchema.safeParse(Object.fromEntries(["email", "name", "role", "password"].map((k) => [k, str(fd, k)])));
   if (!p.success) return { error: "Check the name, email and role." };
   try {
-    createAdmin(p.data.email, p.data.name, p.data.role, p.data.password);
+    await createAdmin(p.data.email, p.data.name, p.data.role, p.data.password);
   } catch (e) {
     return { error: userMessage(e) };
   }
-  audit(admin.id, "user.create", `${p.data.email} (${p.data.role})`);
+  await audit(admin.id, "user.create", `${p.data.email} (${p.data.role})`);
   redirect("/admin/users?msg=saved");
 }
 
@@ -181,12 +181,12 @@ export async function updateUserAction(fd: FormData) {
   const active = fd.get("active") === "on";
   if (id === admin.id && (!active || role !== admin.role)) redirect("/admin/users?msg=self");
   try {
-    setRoleActive(id, role, active);
+    await setRoleActive(id, role, active);
     const pw = str(fd, "password");
-    if (pw) resetPassword(id, pw);
+    if (pw) await resetPassword(id, pw);
   } catch (e) {
     redirect(`/admin/users?msg=${userMessage(e).startsWith("At least") ? "last_super" : "error"}`);
   }
-  audit(admin.id, "user.update", `#${id} role=${role} active=${active}${str(fd, "password") ? " password-reset" : ""}`);
+  await audit(admin.id, "user.update", `#${id} role=${role} active=${active}${str(fd, "password") ? " password-reset" : ""}`);
   redirect("/admin/users?msg=saved");
 }

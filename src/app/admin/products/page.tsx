@@ -8,7 +8,7 @@ export const metadata = { title: "Products" };
 export default async function Products({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
   await requireAdmin("content");
   const { q = "", page = "1" } = await searchParams;
-  const { rows, total, pages } = listProducts(q.slice(0, 100), Math.max(1, Number(page) || 1));
+  const { rows, total, pages } = await listProducts(q.slice(0, 100), Math.max(1, Number(page) || 1));
   return (
     <>
       <div className="head-row"><h1>Products</h1><Link className="btn btn-primary" href="/admin/products/new">New product</Link></div>

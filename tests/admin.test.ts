@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // DATA_DIR must be set before any lib module opens the database.
+if (!process.env.TEST_DATABASE_URL) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = process.env.TEST_DATABASE_URL; // default: in-memory PGlite; set TEST_DATABASE_URL to run against a real server
 process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), "mx-"));
 
 type Libs = { auth: typeof import("@/lib/auth"); products: typeof import("@/lib/products"); enq: typeof import("@/lib/enquiries"); content: typeof import("@/lib/content"); uploads: typeof import("@/lib/uploads"); audit: typeof import("@/lib/audit") };
@@ -21,73 +22,84 @@ const input = (o: Partial<import("@/lib/products").ProductInput> = {}) => ({
 const noMedia = { addShots: [], removeShotIds: [] };
 
 describe("authentication", () => {
-  it("logs in, creates a session, rejects bad credentials, locks after repeated failures", () => {
-    L.auth.createAdmin("Boss@Corp.com", "Boss", "super_admin", "correct horse battery");
-    expect(L.auth.login("boss@corp.com", "wrong")).toBeNull();
-    expect(L.auth.login("nobody@corp.com", "x")).toBeNull();
-    const token = L.auth.login("boss@corp.com", "correct horse battery")!;
-    expect(L.auth.adminByToken(token)?.email).toBe("boss@corp.com");
-    for (let i = 0; i < 5; i++) L.auth.login("boss@corp.com", "bad");
-    expect(L.auth.login("boss@corp.com", "correct horse battery")).toBeNull(); // locked
-    expect(L.auth.login("boss@corp.com", "correct horse battery", Date.now() + 16 * 60_000)).not.toBeNull();
+  it("logs in, creates a session, rejects bad credentials, locks after repeated failures", async () => {
+    await L.auth.createAdmin("Boss@Corp.com", "Boss", "super_admin", "correct horse battery");
+    expect(await L.auth.login("boss@corp.com", "wrong")).toBeNull();
+    expect(await L.auth.login("nobody@corp.com", "x")).toBeNull();
+    const token = (await L.auth.login("boss@corp.com", "correct horse battery"))!;
+    expect((await L.auth.adminByToken(token))?.email).toBe("boss@corp.com");
+    for (let i = 0; i < 5; i++) await L.auth.login("boss@corp.com", "bad");
+    expect(await L.auth.login("boss@corp.com", "correct horse battery")).toBeNull(); // locked
+    expect(await L.auth.login("boss@corp.com", "correct horse battery", Date.now() + 16 * 60_000)).not.toBeNull();
   });
-  it("expires and destroys sessions; deactivation kills sessions", () => {
-    L.auth.createAdmin("a@corp.com", "A", "content_manager", "another long password");
-    const t = L.auth.login("a@corp.com", "another long password")!;
-    expect(L.auth.adminByToken(t, Date.now() + 9 * 3600_000)).toBeUndefined();
-    L.auth.destroySession(t);
-    expect(L.auth.adminByToken(t)).toBeUndefined();
-    const t2 = L.auth.login("a@corp.com", "another long password")!;
-    const id = L.auth.listAdmins().find((u) => u.email === "a@corp.com")!.id;
-    L.auth.setRoleActive(id, "content_manager", false);
-    expect(L.auth.adminByToken(t2)).toBeUndefined();
+  it("expires and destroys sessions; deactivation kills sessions", async () => {
+    await L.auth.createAdmin("a@corp.com", "A", "content_manager", "another long password");
+    const t = (await L.auth.login("a@corp.com", "another long password"))!;
+    expect(await L.auth.adminByToken(t, Date.now() + 9 * 3600_000)).toBeUndefined();
+    await L.auth.destroySession(t);
+    expect(await L.auth.adminByToken(t)).toBeUndefined();
+    const t2 = (await L.auth.login("a@corp.com", "another long password"))!;
+    const id = (await L.auth.listAdmins()).find((u) => u.email === "a@corp.com")!.id;
+    await L.auth.setRoleActive(id, "content_manager", false);
+    expect(await L.auth.adminByToken(t2)).toBeUndefined();
   });
-  it("enforces the role matrix and keeps one super admin", () => {
+  it("enforces the role matrix and keeps one super admin", async () => {
     expect(L.auth.can("content_manager", "enquiries")).toBe(false);
     expect(L.auth.can("enquiry_manager", "content")).toBe(false);
     expect(L.auth.can("content_manager", "users")).toBe(false);
     expect(L.auth.can("super_admin", "users")).toBe(true);
-    const boss = L.auth.listAdmins().find((u) => u.email === "boss@corp.com")!;
-    expect(() => L.auth.setRoleActive(boss.id, "super_admin", false)).toThrow(/Super Admin/);
+    const boss = (await L.auth.listAdmins()).find((u) => u.email === "boss@corp.com")!;
+    await expect(L.auth.setRoleActive(boss.id, "super_admin", false)).rejects.toThrow(/Super Admin/);
   });
-  it("rejects short passwords", () => expect(() => L.auth.createAdmin("s@corp.com", "S", "super_admin", "short")).toThrow());
+  it("rejects short passwords", async () => { await expect(L.auth.createAdmin("s@corp.com", "S", "super_admin", "short")).rejects.toThrow(); });
+});
+
+describe("rate limiter (database-backed)", () => {
+  it("allows up to the limit per key and window, isolates keys, and recovers after the window", async () => {
+    const { rateLimited } = await import("@/lib/rate-limit");
+    const t = 1_000_000;
+    for (let i = 0; i < 3; i++) expect(await rateLimited("k1", 3, 60_000, t + i)).toBe(false);
+    expect(await rateLimited("k1", 3, 60_000, t + 10)).toBe(true);
+    expect(await rateLimited("k2", 3, 60_000, t + 10)).toBe(false);
+    expect(await rateLimited("k1", 3, 60_000, t + 61_000)).toBe(false);
+  });
 });
 
 describe("products and public visibility", () => {
-  it("drafts are hidden, publishing shows, unpublish and archive hide again", () => {
-    const { id } = L.products.saveProduct(input(), noMedia);
-    expect(L.products.getPublishedBySlug("demo")).toBeUndefined();
-    L.products.setStatus(id, "published");
-    expect(L.products.getPublishedBySlug("demo")?.features).toEqual(["A", "B"]);
-    L.products.setStatus(id, "draft");
-    expect(L.products.getPublishedBySlug("demo")).toBeUndefined();
-    L.products.setStatus(id, "archived");
-    expect(L.products.getPublishedProducts().some((p) => p.slug === "demo")).toBe(false);
+  it("drafts are hidden, publishing shows, unpublish and archive hide again", async () => {
+    const { id } = await L.products.saveProduct(input(), noMedia);
+    expect(await L.products.getPublishedBySlug("demo")).toBeUndefined();
+    await L.products.setStatus(id, "published");
+    expect((await L.products.getPublishedBySlug("demo"))?.features).toEqual(["A", "B"]);
+    await L.products.setStatus(id, "draft");
+    expect(await L.products.getPublishedBySlug("demo")).toBeUndefined();
+    await L.products.setStatus(id, "archived");
+    expect((await L.products.getPublishedProducts()).some((p) => p.slug === "demo")).toBe(false);
   });
-  it("edits are visible, stale edits are rejected, duplicate slugs fail", () => {
-    const { id } = L.products.saveProduct(input({ slug: "edit-me", status: "published" }), noMedia);
-    const v = L.products.getProductById(id)!.version;
-    L.products.saveProduct(input({ slug: "edit-me", name: "Renamed", status: "published", features: ["Z"] }), noMedia, id, v);
-    expect(L.products.getPublishedBySlug("edit-me")).toMatchObject({ name: "Renamed", features: ["Z"] });
-    expect(() => L.products.saveProduct(input({ slug: "edit-me" }), noMedia, id, v)).toThrow(/changed by someone else/);
-    expect(() => L.products.saveProduct(input({ slug: "edit-me" }), noMedia)).toThrow(/UNIQUE/);
+  it("edits are visible, stale edits are rejected, duplicate slugs fail", async () => {
+    const { id } = await L.products.saveProduct(input({ slug: "edit-me", status: "published" }), noMedia);
+    const v = (await L.products.getProductById(id))!.version;
+    await L.products.saveProduct(input({ slug: "edit-me", name: "Renamed", status: "published", features: ["Z"] }), noMedia, id, v);
+    expect(await L.products.getPublishedBySlug("edit-me")).toMatchObject({ name: "Renamed", features: ["Z"] });
+    await expect(L.products.saveProduct(input({ slug: "edit-me" }), noMedia, id, v)).rejects.toThrow(/changed by someone else/);
+    await expect(L.products.saveProduct(input({ slug: "edit-me" }), noMedia)).rejects.toThrow(/unique|duplicate/i);
   });
-  it("stores and returns FAQs in order, replacing them on edit", () => {
-    const { id } = L.products.saveProduct(input({ slug: "faq", status: "published", faqs: [{ question: "Q1?", answer: "A1" }, { question: "Q2?", answer: "A2" }] }), noMedia);
-    expect(L.products.getPublishedBySlug("faq")?.faqs.map((f) => f.question)).toEqual(["Q1?", "Q2?"]);
-    const v = L.products.getProductById(id)!.version;
-    L.products.saveProduct(input({ slug: "faq", status: "published", faqs: [{ question: "Only", answer: "One" }] }), noMedia, id, v);
-    expect(L.products.getProductById(id)!.faqs).toEqual([{ question: "Only", answer: "One" }]);
+  it("stores and returns FAQs in order, replacing them on edit", async () => {
+    const { id } = await L.products.saveProduct(input({ slug: "faq", status: "published", faqs: [{ question: "Q1?", answer: "A1" }, { question: "Q2?", answer: "A2" }] }), noMedia);
+    expect((await L.products.getPublishedBySlug("faq"))?.faqs.map((f) => f.question)).toEqual(["Q1?", "Q2?"]);
+    const v = (await L.products.getProductById(id))!.version;
+    await L.products.saveProduct(input({ slug: "faq", status: "published", faqs: [{ question: "Only", answer: "One" }] }), noMedia, id, v);
+    expect((await L.products.getProductById(id))!.faqs).toEqual([{ question: "Only", answer: "One" }]);
   });
-  it("only archived products can be deleted", () => {
-    const { id } = L.products.saveProduct(input({ slug: "del" }), noMedia);
-    expect(() => L.products.deleteProduct(id)).toThrow(/Archive/);
-    L.products.setStatus(id, "archived");
-    L.products.deleteProduct(id);
-    expect(L.products.getProductById(id)).toBeUndefined();
+  it("only archived products can be deleted", async () => {
+    const { id } = await L.products.saveProduct(input({ slug: "del" }), noMedia);
+    await expect(L.products.deleteProduct(id)).rejects.toThrow(/Archive/);
+    await L.products.setStatus(id, "archived");
+    await L.products.deleteProduct(id);
+    expect(await L.products.getProductById(id)).toBeUndefined();
   });
-  it("dashboard stats come from the database", () => {
-    const s = L.products.dashboardStats();
+  it("dashboard stats come from the database", async () => {
+    const s = await L.products.dashboardStats();
     expect(s.published).toBeGreaterThanOrEqual(2); // seeded products
   });
 });
@@ -143,32 +155,32 @@ describe("uploads (Cloudinary)", () => {
 });
 
 describe("site content and enquiries", () => {
-  it("rejects unsafe links and over-long values", () => {
+  it("rejects unsafe links and over-long values", async () => {
     expect(L.content.isSafeLink("javascript:alert(1)")).toBe(false);
     expect(L.content.isSafeLink("//evil.com")).toBe(false);
     expect(L.content.isSafeLink("/contact")).toBe(true);
     expect(L.content.isSafeLink("https://x.com/a")).toBe(true);
     expect(Object.keys(L.content.validateContent({ cta_primary_href: "javascript:x", hero_title: "x".repeat(500) }).errors)).toEqual(["hero_title", "cta_primary_href"]);
   });
-  it("saves content and returns it over defaults", () => {
+  it("saves content and returns it over defaults", async () => {
     const { values } = L.content.validateContent({ hero_title: "New title" });
-    L.content.saveContent(values);
-    expect(L.content.getContent().hero_title).toBe("New title");
+    await L.content.saveContent(values);
+    expect((await L.content.getContent()).hero_title).toBe("New title");
   });
-  it("filters, searches (LIKE-escaped), updates status and neutralises CSV formulas", () => {
+  it("filters, searches (LIKE-escaped), updates status and neutralises CSV formulas", async () => {
     const base = { name: "=cmd()", email: "e@x.com", company: "100% Co", phone: "", product: "CRM" as const, message: "hi" };
-    const id = L.enq.createEnquiry(base);
-    L.enq.createEnquiry({ ...base, name: "Other", company: "Zed", product: "Both" });
-    expect(L.enq.listEnquiries({ search: "100%" }).total).toBe(1);
-    expect(L.enq.listEnquiries({ search: "%" }).total).toBe(1); // % is literal, not a wildcard
-    expect(L.enq.listEnquiries({ product: "Both" }).total).toBe(1);
-    L.enq.updateEnquiry(id, "contacted", "called");
-    expect(L.enq.listEnquiries({ status: "contacted" }).rows[0].notes).toBe("called");
-    expect(() => L.enq.updateEnquiry(id, "bogus" as never, "")).toThrow();
-    expect(L.enq.toCsv(L.enq.allEnquiries({ search: "100%" }))).toContain(`"'=cmd()"`);
+    const id = await L.enq.createEnquiry(base);
+    await L.enq.createEnquiry({ ...base, name: "Other", company: "Zed", product: "Both" });
+    expect((await L.enq.listEnquiries({ search: "100%" })).total).toBe(1);
+    expect((await L.enq.listEnquiries({ search: "%" })).total).toBe(1); // % is literal, not a wildcard
+    expect((await L.enq.listEnquiries({ product: "Both" })).total).toBe(1);
+    await L.enq.updateEnquiry(id, "contacted", "called");
+    expect((await L.enq.listEnquiries({ status: "contacted" })).rows[0].notes).toBe("called");
+    await expect(L.enq.updateEnquiry(id, "bogus" as never, "")).rejects.toThrow();
+    expect(L.enq.toCsv(await L.enq.allEnquiries({ search: "100%" }))).toContain(`"'=cmd()"`);
   });
-  it("records audit entries", () => {
-    L.audit.audit(null, "test.action", "x");
-    expect(L.audit.recentAudit(1)[0].action).toBe("test.action");
+  it("records audit entries", async () => {
+    await L.audit.audit(null, "test.action", "x");
+    expect((await L.audit.recentAudit(1))[0].action).toBe("test.action");
   });
 });

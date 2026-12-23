@@ -6,8 +6,8 @@ import { pageMeta } from "@/lib/metadata";
 
 export const metadata = pageMeta("Products", "Our business software and AI applications, built around real operational needs.", "/products");
 
-export default function Products() {
-  const products = getPublishedProducts();
+export default async function Products() {
+  const products = await getPublishedProducts();
   return (
     <>
       <section className="container page-head">

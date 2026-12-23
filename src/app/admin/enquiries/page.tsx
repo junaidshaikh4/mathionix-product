@@ -12,7 +12,7 @@ export default async function Enquiries({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   const f = { search: sp.q?.slice(0, 100), product: sp.product, status: sp.status, sort: sp.sort === "asc" ? ("asc" as const) : ("desc" as const) };
-  const { rows, total, pages } = listEnquiries({ ...f, page });
+  const { rows, total, pages } = await listEnquiries({ ...f, page });
   const exportQs = new URLSearchParams(Object.entries({ q: sp.q, product: sp.product, status: sp.status, sort: sp.sort }).filter((e): e is [string, string] => !!e[1]));
   return (
     <>

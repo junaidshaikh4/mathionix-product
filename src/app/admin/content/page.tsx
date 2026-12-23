@@ -7,7 +7,7 @@ export const metadata = { title: "Website content" };
 
 export default async function Content() {
   await requireAdmin("content");
-  const c = getContent();
+  const c = await getContent();
   const groups = [...new Set(CONTENT_FIELDS.map((f) => f.group))];
   return (
     <>

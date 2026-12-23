@@ -36,6 +36,7 @@ const config: NextConfig = {
       { source: "/ai", destination: "/products/ai-application", permanent: true },
     ];
   },
+  serverExternalPackages: ["@electric-sql/pglite", "pg"],
   experimental: { serverActions: { bodySizeLimit: "30mb" } },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

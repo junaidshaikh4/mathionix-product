@@ -7,7 +7,7 @@ export const metadata = { title: "Preview" };
 
 export default async function Preview({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin("content");
-  const p = getProductById(Number((await params).id));
+  const p = await getProductById(Number((await params).id));
   if (!p) notFound();
   return (<><p className="preview-banner" role="note">Preview — status: {p.status}. This page is not public unless published.</p><ProductDetail product={p} /></>);
 }

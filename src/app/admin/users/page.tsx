@@ -7,11 +7,12 @@ export const metadata = { title: "Admins" };
 
 export default async function Users() {
   const me = await requireAdmin("users");
+  const admins = await listAdmins();
   return (
     <>
       <h1>Admin users</h1>
       <ul className="user-list">
-        {listAdmins().map((u) => (
+        {admins.map((u) => (
           <li key={u.id}>
             <p><strong>{u.name}</strong><br /><small className="muted">{u.email}</small></p>
             <form action={updateUserAction} className="inline-form">

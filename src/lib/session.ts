@@ -16,7 +16,7 @@ export async function clearSessionCookie() {
 
 export async function currentAdmin(): Promise<Admin | null> {
   const t = await readSessionToken();
-  return (t && adminByToken(t)) || null;
+  return (t && (await adminByToken(t))) || null;
 }
 
 /** Call at the top of every admin page, action and route handler. Layout checks alone are not authorization. */

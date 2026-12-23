@@ -1,4 +1,4 @@
-import { q, run, tx } from "./db";
+import { q, tx } from "./db";
 
 export type Field = { key: string; label: string; kind: "text" | "textarea" | "link"; max: number; group: string };
 
@@ -54,13 +54,13 @@ export function validateContent(input: Record<string, string>): { values: Record
   return { values, errors };
 }
 
-export function getContent(): Record<string, string> {
-  const stored = Object.fromEntries(q<{ key: string; value: string }>("SELECT key,value FROM site_content").map((r) => [r.key, r.value]));
+export async function getContent(): Promise<Record<string, string>> {
+  const stored = Object.fromEntries((await q<{ key: string; value: string }>("SELECT key,value FROM site_content")).map((r) => [r.key, r.value]));
   return { ...DEFAULTS, ...stored };
 }
 
 export function saveContent(values: Record<string, string>) {
-  tx(() => {
-    for (const f of CONTENT_FIELDS) run("INSERT INTO site_content (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", f.key, values[f.key] ?? "");
+  return tx(async (db) => {
+    for (const f of CONTENT_FIELDS) await db.run("INSERT INTO site_content (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", f.key, values[f.key] ?? "");
   });
 }

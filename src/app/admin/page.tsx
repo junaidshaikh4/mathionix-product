@@ -7,7 +7,7 @@ const d = (t: number) => new Date(t).toLocaleString("en-GB", { dateStyle: "mediu
 
 export default async function Dashboard() {
   const a = await requireAdmin();
-  const s = dashboardStats();
+  const s = await dashboardStats();
   const content = can(a.role, "content");
   const enq = can(a.role, "enquiries");
   return (

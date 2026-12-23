@@ -10,7 +10,7 @@ export const metadata = { title: "Edit product" };
 
 export default async function EditProduct({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin("content");
-  const p = getProductById(Number((await params).id));
+  const p = await getProductById(Number((await params).id));
   if (!p) notFound();
   const status = (s: string, label: string, confirm = false) => (
     <form action={setStatusAction}><input type="hidden" name="id" value={p.id} /><input type="hidden" name="status" value={s} />
@@ -29,7 +29,7 @@ export default async function EditProduct({ params }: { params: Promise<{ id: st
           <form action={deleteProductAction}><input type="hidden" name="id" value={p.id} /><ConfirmButton label="Delete permanently" confirmLabel="Yes, delete" danger /></form>
         )}
       </div>
-      <ProductForm key={p.version} product={p} categories={getCategories()} />
+      <ProductForm key={p.version} product={p} categories={await getCategories()} />
     </>
   );
 }

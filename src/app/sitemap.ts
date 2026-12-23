@@ -4,7 +4,7 @@ import { getPublishedProducts } from "@/lib/products";
 
 export const dynamic = "force-dynamic";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const pages = ["", "/products", "/about", "/contact"].map((p) => ({ url: SITE_URL + p }));
-  return [...pages, ...getPublishedProducts().map((p) => ({ url: `${SITE_URL}/products/${p.slug}`, lastModified: new Date(p.updated_at) }))];
+  return [...pages, ...(await getPublishedProducts()).map((p) => ({ url: `${SITE_URL}/products/${p.slug}`, lastModified: new Date(p.updated_at) }))];
 }

@@ -6,8 +6,8 @@ import { pageMeta } from "@/lib/metadata";
 
 export const metadata = pageMeta("About Us", "Mathionix builds practical business software and intelligent applications.", "/about");
 
-export default function About() {
-  const c = getContent();
+export default async function About() {
+  const c = await getContent();
   return (
     <>
       <section className="container page-head">

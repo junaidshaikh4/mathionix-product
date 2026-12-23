@@ -7,7 +7,7 @@ export const metadata = { title: "Enquiry" };
 
 export default async function EnquiryDetail({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin("enquiries");
-  const e = getEnquiry(Number((await params).id));
+  const e = await getEnquiry(Number((await params).id));
   if (!e) notFound();
   return (
     <>

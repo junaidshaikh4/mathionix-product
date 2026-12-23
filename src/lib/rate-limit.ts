@@ -1,10 +1,9 @@
-// shortcut: in-memory per-process store; use Redis/edge KV when running more than one instance.
-const hits = new Map<string, number[]>();
+import { one, run } from "./db";
 
-export function rateLimited(key: string, limit = 5, windowMs = 10 * 60_000, now = Date.now()): boolean {
-  const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
-  recent.push(now);
-  hits.set(key, recent);
-  if (hits.size > 10_000) for (const [k, v] of hits) if (!v.some((t) => now - t < windowMs)) hits.delete(k);
-  return recent.length > limit;
+/** Counts hits per key in the database so the limit holds across serverless instances. Returns true when over the limit. */
+export async function rateLimited(key: string, limit = 5, windowMs = 10 * 60_000, now = Date.now()): Promise<boolean> {
+  await run("INSERT INTO rate_hits (key, at) VALUES (?, ?)", key, now);
+  const { n } = (await one<{ n: number }>("SELECT COUNT(*) AS n FROM rate_hits WHERE key = ? AND at > ?", key, now - windowMs))!;
+  if (Math.random() < 0.02) await run("DELETE FROM rate_hits WHERE at < ?", now - 24 * 3600_000);
+  return n > limit;
 }
