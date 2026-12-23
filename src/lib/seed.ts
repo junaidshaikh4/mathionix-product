@@ -2,6 +2,7 @@
 export const SEED_PRODUCTS = [
   {
     slug: "crm", name: "CRM Platform", category: "CRM",
+    headline: "CRM – Sales, Marketing & Customer Management Platform",
     short: "An all-in-one CRM platform to manage customer relationships, generate leads, streamline sales and marketing, and track business performance from one centralized workspace.",
     full: "A business-focused CRM that helps companies manage their customers, business operations and workflows in one place.",
     feature: [

@@ -17,7 +17,8 @@ beforeAll(async () => {
 
 const input = (o: Partial<import("@/lib/products").ProductInput> = {}) => ({
   slug: "demo", name: "Demo", short_description: "Short", full_description: "", category_id: 1, product_url: null, demo_url: null,
-  seo_title: null, seo_description: null, status: "draft" as const, display_order: 5, features: ["A", "B"], benefits: [], useCases: [], faqs: [], ...o,
+  seo_title: null, seo_description: null, headline: null, cta_primary_label: null, cta_primary_href: null, cta_secondary_label: null, cta_secondary_href: null,
+  status: "draft" as const, display_order: 5, features: ["A", "B"], benefits: [], useCases: [], faqs: [], blocks: [], captions: {}, ...o,
 });
 const noMedia = { addShots: [], removeShotIds: [] };
 
@@ -97,6 +98,32 @@ describe("products and public visibility", () => {
     expect(files).toEqual(["https://res.cloudinary.com/demo/image/upload/v1/mathionix/s.webp"]);
     expect(await L.products.getProductById(id)).toBeUndefined();
     await expect(L.products.deleteProduct(id)).rejects.toThrow(/not found/);
+  });
+  it("stores page sections, captions, headline and CTA overrides; replaces blocks on edit", async () => {
+    const shot = "https://res.cloudinary.com/demo/image/upload/v1/mathionix/p.webp";
+    const { id } = await L.products.saveProduct(input({ slug: "rich", status: "published", headline: "Big headline", cta_primary_label: "Go", cta_primary_href: "/contact",
+      blocks: [{ kind: "feature", title: "Contacts", body: "Manage", bullets: ["a", "b"], image_ref: "cover" }, { kind: "step", title: "Start", body: "", bullets: [], image_ref: "" }] }), { addShots: [shot], removeShotIds: [] });
+    let p = (await L.products.getProductById(id))!;
+    expect(p).toMatchObject({ headline: "Big headline", cta_primary_label: "Go", cta_secondary_label: null });
+    expect(p.blocks.map((b) => [b.kind, b.title, b.bullets])).toEqual([["feature", "Contacts", ["a", "b"]], ["step", "Start", []]]);
+    const sid = p.screenshots[0].id;
+    await L.products.saveProduct(input({ slug: "rich", status: "published", blocks: [{ kind: "integration", title: "Only", body: "x", bullets: [], image_ref: String(sid) }], captions: { [sid]: "Dashboard: overview", 99999: "ignored" } }), noMedia, id, p.version);
+    p = (await L.products.getProductById(id))!;
+    expect(p.blocks).toHaveLength(1);
+    expect(p.blocks[0]).toMatchObject({ kind: "integration", image_ref: String(sid) });
+    expect(p.screenshots[0].caption).toBe("Dashboard: overview");
+    const { blockImage } = await import("@/lib/product-images");
+    expect(blockImage(p, String(sid))).toBe(shot);
+    expect(blockImage(p, "424242")).toBeNull(); // dangling reference degrades to no image
+    expect(blockImage(p, "")).toBeNull();
+    await expect(L.products.saveProduct(input({ slug: "rich", blocks: [{ kind: "bogus" as never, title: "x", body: "", bullets: [], image_ref: "" }] }), noMedia, id, p.version)).rejects.toThrow();
+  });
+  it("splits 'Title: description' text and leaves plain text alone", async () => {
+    const { splitFeature } = await import("@/lib/feature-text");
+    expect(splitFeature("Lead Management: Capture and track leads")).toEqual({ title: "Lead Management", desc: "Capture and track leads" });
+    expect(splitFeature("Operational visibility")).toEqual({ title: "Operational visibility", desc: "" });
+    expect(splitFeature("Note: ".padEnd(90, "x"))).toMatchObject({ title: "Note" });
+    expect(splitFeature(`${"x".repeat(70)}: too long to be a title`).desc).toBe("");
   });
   it("dashboard stats come from the database", async () => {
     const s = await L.products.dashboardStats();

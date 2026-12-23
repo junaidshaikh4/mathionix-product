@@ -8,7 +8,7 @@ import { ROLES, adminByToken, createAdmin, destroySession, login, resetPassword,
 import { audit } from "@/lib/audit";
 import { CONTENT_FIELDS, isSafeLink, saveContent, validateContent } from "@/lib/content";
 import { STATUSES, updateEnquiry, type EnquiryStatus } from "@/lib/enquiries";
-import { deleteProduct, saveProduct, setStatus, type MediaChange } from "@/lib/products";
+import { BLOCK_KINDS, deleteProduct, saveProduct, setStatus, type MediaChange } from "@/lib/products";
 import { rateLimited } from "@/lib/rate-limit";
 import { clearSessionCookie, readSessionToken, requireAdmin, setSessionCookie } from "@/lib/session";
 import { removeFiles, storeImage } from "@/lib/uploads";
@@ -65,8 +65,31 @@ const productSchema = z.object({
   display_order: z.coerce.number().int().min(0).max(9999),
   features: list, benefits: list, useCases: list,
   faqs: z.array(z.object({ question: z.string().trim().min(1).max(200), answer: z.string().trim().min(1).max(1000) })).max(15),
+  headline: z.string().trim().max(160).transform((v) => v || null),
+  cta_primary_label: z.string().trim().max(40).transform((v) => v || null), cta_primary_href: link,
+  cta_secondary_label: z.string().trim().max(40).transform((v) => v || null), cta_secondary_href: link,
+  blocks: z.array(z.object({
+    kind: z.enum(BLOCK_KINDS),
+    title: z.string().trim().min(1, "Every feature, step, problem and integration needs a title").max(120),
+    body: z.string().trim().max(600),
+    bullets: z.array(z.string().trim().max(160, "Each supporting point must be under 160 characters")).max(3, "Use at most 3 supporting points per feature section"),
+    image_ref: z.string().regex(/^(|cover|\d+)$/),
+  })).max(40, "Too many page sections"),
+  captions: z.record(z.string(), z.string().trim().max(200)),
 });
 const MAX_SHOTS = 12;
+
+/** Reads the repeated `${kind}_title/_body/_bullets/_image` fields into blocks; fully blank rows are dropped. */
+function blocksFrom(fd: FormData) {
+  return BLOCK_KINDS.flatMap((kind) => {
+    const g = (s: string) => fd.getAll(`${kind}_${s}`).map(String);
+    const [titles, bodies, bullets, images] = [g("title"), g("body"), g("bullets"), g("image")];
+    return titles.map((title, i) => ({
+      kind, title, body: bodies[i] ?? "", bullets: (bullets[i] ?? "").split("\n").map((b) => b.trim()).filter(Boolean), image_ref: images[i] ?? "",
+    })).filter((b) => b.title.trim() || b.body.trim() || b.bullets.length);
+  });
+}
+const captionsFrom = (fd: FormData) => Object.fromEntries([...fd.keys()].filter((k) => /^caption_\d+$/.test(k)).map((k) => [k.slice(8), str(fd, k)]));
 
 /** Zips the repeated faq_q / faq_a fields; rows where both are blank are dropped, half-filled rows fail validation. */
 function faqPairs(fd: FormData) {
@@ -79,9 +102,9 @@ export async function saveProductAction(_: FormState, fd: FormData): Promise<For
   const admin = await requireAdmin("content");
   const id = fd.get("id") ? Number(fd.get("id")) : undefined;
   const parsed = productSchema.safeParse({
-    ...Object.fromEntries(["name", "slug", "short_description", "full_description", "category_id", "product_url", "demo_url", "seo_title", "seo_description", "status", "display_order"].map((k) => [k, str(fd, k)])),
+    ...Object.fromEntries(["name", "slug", "short_description", "full_description", "category_id", "product_url", "demo_url", "seo_title", "seo_description", "status", "display_order", "headline", "cta_primary_label", "cta_primary_href", "cta_secondary_label", "cta_secondary_href"].map((k) => [k, str(fd, k)])),
     features: fd.getAll("features").map(String), benefits: fd.getAll("benefits").map(String), useCases: fd.getAll("useCases").map(String),
-    faqs: faqPairs(fd),
+    faqs: faqPairs(fd), blocks: blocksFrom(fd), captions: captionsFrom(fd),
   });
   if (!parsed.success) {
     const issue = parsed.error.issues[0], field = String(issue.path[0]);
@@ -101,7 +124,7 @@ export async function saveProductAction(_: FormState, fd: FormData): Promise<For
     if (Number(fd.get("existing_shots") ?? 0) - media.removeShotIds.length + shots.length > MAX_SHOTS) throw new Error(`At most ${MAX_SHOTS} screenshots.`);
     for (const f of shots) { const n = await storeImage(f); stored.push(n); media.addShots.push(n); }
 
-    const r = await saveProduct(parsed.data, media, id, Number(fd.get("version")));
+    const r = await saveProduct({ ...parsed.data, captions: Object.fromEntries(Object.entries(parsed.data.captions).map(([k, v]) => [Number(k), v])) }, media, id, Number(fd.get("version")));
     await audit(admin.id, id ? "product.update" : "product.create", `${parsed.data.slug} (${parsed.data.status})`);
     await removeFiles(r.obsolete);
     savedId = r.id;

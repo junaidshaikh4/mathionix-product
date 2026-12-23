@@ -2,41 +2,50 @@ import { type Db, one, q, run, tx } from "./db";
 
 export type Status = "draft" | "published" | "archived";
 export type Faq = { question: string; answer: string };
+export const BLOCK_KINDS = ["feature", "step", "problem", "integration"] as const;
+export type BlockKind = (typeof BLOCK_KINDS)[number];
+/** Editorial content block. image_ref is "" (none), "cover" or the id of one of the product's screenshots. */
+export type Block = { kind: BlockKind; title: string; body: string; bullets: string[]; image_ref: string };
 export type Product = {
   id: number; slug: string; name: string; short_description: string; full_description: string;
   category_id: number; category: string; logo: string | null; cover: string | null;
   product_url: string | null; demo_url: string | null; seo_title: string | null; seo_description: string | null;
+  headline: string | null; cta_primary_label: string | null; cta_primary_href: string | null; cta_secondary_label: string | null; cta_secondary_href: string | null;
   status: Status; display_order: number; version: number; created_at: number; updated_at: number;
-  features: string[]; benefits: string[]; useCases: string[]; screenshots: { id: number; file: string }[];
-  faqs: Faq[];
+  features: string[]; benefits: string[]; useCases: string[]; screenshots: { id: number; file: string; caption: string }[];
+  faqs: Faq[]; blocks: Block[];
 };
 export type ProductInput = {
   slug: string; name: string; short_description: string; full_description: string; category_id: number;
   product_url: string | null; demo_url: string | null; seo_title: string | null; seo_description: string | null;
+  headline: string | null; cta_primary_label: string | null; cta_primary_href: string | null; cta_secondary_label: string | null; cta_secondary_href: string | null;
   status: Status; display_order: number; features: string[]; benefits: string[]; useCases: string[]; faqs: Faq[];
+  blocks: Block[]; captions: Record<number, string>;
 };
 /** undefined = keep, null = remove, string = new image URL */
 export type MediaChange = { logo?: string | null; cover?: string | null; addShots: string[]; removeShotIds: number[] };
 
 const BASE = "SELECT p.*, c.name AS category FROM products p JOIN categories c ON c.id = p.category_id";
-type Row = Omit<Product, "features" | "benefits" | "useCases" | "screenshots" | "faqs">;
+type Row = Omit<Product, "features" | "benefits" | "useCases" | "screenshots" | "faqs" | "blocks">;
 
 /** Loads children for all rows with one query per table (not per product). */
 async function hydrate(rows: Row[]): Promise<Product[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const marks = ids.map(() => "?").join(",");
-  const [items, shots, faqs] = await Promise.all([
+  const [items, shots, faqs, blocks] = await Promise.all([
     q<{ product_id: number; kind: string; text: string }>(`SELECT product_id,kind,text FROM product_items WHERE product_id IN (${marks}) ORDER BY position`, ...ids),
-    q<{ product_id: number; id: number; file: string }>(`SELECT product_id,id,file FROM product_media WHERE product_id IN (${marks}) ORDER BY position`, ...ids),
+    q<{ product_id: number; id: number; file: string; caption: string }>(`SELECT product_id,id,file,caption FROM product_media WHERE product_id IN (${marks}) ORDER BY position`, ...ids),
     q<{ product_id: number; question: string; answer: string }>(`SELECT product_id,question,answer FROM product_faqs WHERE product_id IN (${marks}) ORDER BY position`, ...ids),
+    q<{ product_id: number; kind: BlockKind; title: string; body: string; bullets: string; image_ref: string }>(`SELECT product_id,kind,title,body,bullets,image_ref FROM product_blocks WHERE product_id IN (${marks}) ORDER BY position`, ...ids),
   ]);
   return rows.map((r) => {
     const of = (k: string) => items.filter((i) => i.product_id === r.id && i.kind === k).map((i) => i.text);
     return {
       ...r, features: of("feature"), benefits: of("benefit"), useCases: of("use_case"),
-      screenshots: shots.filter((s) => s.product_id === r.id).map((s) => ({ id: s.id, file: s.file })),
+      screenshots: shots.filter((s) => s.product_id === r.id).map((s) => ({ id: s.id, file: s.file, caption: s.caption })),
       faqs: faqs.filter((f) => f.product_id === r.id).map((f) => ({ question: f.question, answer: f.answer })),
+      blocks: blocks.filter((b) => b.product_id === r.id).map((b) => ({ kind: b.kind, title: b.title, body: b.body, bullets: b.bullets.split("\n").filter(Boolean), image_ref: b.image_ref })),
     };
   });
 }
@@ -81,6 +90,10 @@ async function writeItems(db: Db, id: number, input: ProductInput) {
     for (const [i, t] of list.entries()) await db.run("INSERT INTO product_items (product_id,kind,text,position) VALUES (?,?,?,?)", id, kind, t, i);
   await db.run("DELETE FROM product_faqs WHERE product_id = ?", id);
   for (const [i, f] of input.faqs.entries()) await db.run("INSERT INTO product_faqs (product_id,question,answer,position) VALUES (?,?,?,?)", id, f.question, f.answer, i);
+  await db.run("DELETE FROM product_blocks WHERE product_id = ?", id);
+  for (const [i, b] of input.blocks.entries())
+    await db.run("INSERT INTO product_blocks (product_id,kind,title,body,bullets,image_ref,position) VALUES (?,?,?,?,?,?,?)", id, b.kind, b.title, b.body, b.bullets.join("\n"), b.image_ref, i);
+  for (const [mid, caption] of Object.entries(input.captions)) await db.run("UPDATE product_media SET caption = ? WHERE id = ? AND product_id = ?", caption, Number(mid), id);
 }
 
 /**
@@ -94,16 +107,18 @@ export function saveProduct(input: ProductInput, media: MediaChange, id?: number
     let pid = id;
     if (pid === undefined) {
       pid = await db.insert(
-        "INSERT INTO products (slug,name,short_description,full_description,category_id,product_url,demo_url,seo_title,seo_description,status,display_order,logo,cover,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO products (slug,name,short_description,full_description,category_id,product_url,demo_url,seo_title,seo_description,status,display_order,logo,cover,created_at,updated_at,headline,cta_primary_label,cta_primary_href,cta_secondary_label,cta_secondary_href) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         input.slug, input.name, input.short_description, input.full_description, input.category_id, input.product_url, input.demo_url,
-        input.seo_title, input.seo_description, input.status, input.display_order, media.logo ?? null, media.cover ?? null, now, now);
+        input.seo_title, input.seo_description, input.status, input.display_order, media.logo ?? null, media.cover ?? null, now, now,
+        input.headline, input.cta_primary_label, input.cta_primary_href, input.cta_secondary_label, input.cta_secondary_href);
     } else {
       const cur = await db.one<{ logo: string | null; cover: string | null }>("SELECT logo,cover FROM products WHERE id = ?", pid);
       if (!cur) throw new Error("Product not found.");
       const changed = await db.run(
-        "UPDATE products SET slug=?,name=?,short_description=?,full_description=?,category_id=?,product_url=?,demo_url=?,seo_title=?,seo_description=?,status=?,display_order=?,logo=?,cover=?,version=version+1,updated_at=? WHERE id=? AND version=?",
+        "UPDATE products SET slug=?,name=?,short_description=?,full_description=?,category_id=?,product_url=?,demo_url=?,seo_title=?,seo_description=?,status=?,display_order=?,headline=?,cta_primary_label=?,cta_primary_href=?,cta_secondary_label=?,cta_secondary_href=?,logo=?,cover=?,version=version+1,updated_at=? WHERE id=? AND version=?",
         input.slug, input.name, input.short_description, input.full_description, input.category_id, input.product_url, input.demo_url,
         input.seo_title, input.seo_description, input.status, input.display_order,
+        input.headline, input.cta_primary_label, input.cta_primary_href, input.cta_secondary_label, input.cta_secondary_href,
         media.logo === undefined ? cur.logo : media.logo, media.cover === undefined ? cur.cover : media.cover, now, pid, expectedVersion ?? -1);
       if (changed === 0) throw new Error("This product was changed by someone else. Reload and re-apply your edits.");
       if (media.logo !== undefined) obsolete.push(cur.logo);

@@ -4,26 +4,13 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { splitFeature } from "@/lib/feature-text";
 import { imageUrl } from "@/lib/image-url";
+import { Win } from "./Win";
 
 export type ShowcaseItem = {
   id: number; name: string; category: string; summary: string; features: string[]; href: string; demoUrl: string | null;
   /** Real screenshots only: cover first, then the product's gallery. */
   screens: string[];
 };
-
-const srcSet = (f: string) => [800, 1200, 1800].map((w) => `${imageUrl(f, w)} ${w}w`).join(", ");
-const SIZES = "(max-width: 700px) 92vw, 78vw";
-
-function Win({ file, alt, title, className, eager = false }: { file: string; alt: string; title: string; className: string; eager?: boolean }) {
-  return (
-    <figure className={`win ${className}`}>
-      <div className="frame-bar" aria-hidden="true"><span className="frame-dots"><i /><i /><i /></span><span className="frame-title">{title}</span></div>
-      {/* Fixed aspect-ratio box in CSS + width/height attributes: no layout shift while the image loads. */}
-      <img src={imageUrl(file, 1200)} srcSet={srcSet(file)} sizes={SIZES} alt={alt} width={1600} height={761}
-        loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} decoding="async" />
-    </figure>
-  );
-}
 
 /** Wide product stage with layered real screenshots, a product switcher and a click-through walkthrough (no video exists yet). */
 export function HeroShowcase({ items }: { items: ShowcaseItem[] }) {

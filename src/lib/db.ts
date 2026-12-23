@@ -66,6 +66,21 @@ CREATE TABLE IF NOT EXISTS rate_hits (key TEXT NOT NULL, at BIGINT NOT NULL);
 CREATE INDEX IF NOT EXISTS rate_hits_key ON rate_hits(key, at);
 `;
 
+/** Additive migration for the product-page redesign; runs only when the new columns are missing. */
+const MIGRATION = `
+ALTER TABLE products ADD COLUMN IF NOT EXISTS headline TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS cta_primary_label TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS cta_primary_href TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS cta_secondary_label TEXT;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS cta_secondary_href TEXT;
+ALTER TABLE product_media ADD COLUMN IF NOT EXISTS caption TEXT NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS product_blocks (
+  id SERIAL PRIMARY KEY, product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('feature','step','problem','integration')),
+  title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', bullets TEXT NOT NULL DEFAULT '', image_ref TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS product_blocks_p ON product_blocks(product_id, kind, position);
+`;
+
 const toPg = (sql: string) => { let i = 0; return sql.replace(/\?/g, () => `$${++i}`); };
 
 function wrap(r: Runner): Db {
@@ -134,8 +149,8 @@ async function seed(db: Db) {
   for (const [i, p] of SEED_PRODUCTS.entries()) {
     const cat = (await db.one<{ id: number }>("SELECT id FROM categories WHERE name = ?", p.category))!;
     const id = await db.insert(
-      "INSERT INTO products (slug,name,short_description,full_description,category_id,status,display_order,created_at,updated_at) VALUES (?,?,?,?,?,'published',?,?,?)",
-      p.slug, p.name, p.short, p.full, cat.id, i, now, now,
+      "INSERT INTO products (slug,name,short_description,full_description,category_id,status,display_order,created_at,updated_at,headline) VALUES (?,?,?,?,?,'published',?,?,?,?)",
+      p.slug, p.name, p.short, p.full, cat.id, i, now, now, ("headline" in p ? p.headline : null) ?? null,
     );
     for (const k of ["feature", "benefit", "use_case"] as const)
       for (const [pos, t] of p[k].entries()) await db.run("INSERT INTO product_items (product_id,kind,text,position) VALUES (?,?,?,?)", id, k, t, pos);
@@ -148,6 +163,8 @@ async function init(): Promise<Engine> {
   await engine.tx(async (db) => {
     await db.run("SELECT pg_advisory_xact_lock(727)");
     await db.script(SCHEMA);
+    const migrated = await db.one("SELECT 1 AS ok FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'products' AND column_name = 'headline'");
+    if (!migrated) await db.script(MIGRATION);
     await seed(db);
   });
   return engine;

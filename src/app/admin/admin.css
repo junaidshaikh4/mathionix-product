@@ -84,3 +84,7 @@ legend { font-weight: 600; font-size: .875rem; padding: 0 .4rem; }
 .field input[aria-invalid="true"], .field textarea[aria-invalid="true"] { border-color: var(--err); }
 .admin-form .actions { align-items: center; }
 .saved { color: var(--accent); font-weight: 500; }
+
+.block-row { display: grid; gap: .5rem; padding: 1rem; margin-bottom: .75rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.block-row .btn { justify-self: start; }
+.thumb input[name^="caption_"] { width: 100%; margin: .35rem 0; font-size: .8125rem; }
