@@ -5,6 +5,7 @@ import { JsonLd } from "./JsonLd";
 import { Reveal } from "./Reveal";
 import { ScreenGallery } from "./ScreenGallery";
 import { SITE_URL, security } from "@/content/site";
+import { splitFeature } from "@/lib/feature-text";
 import { imageUrl } from "@/lib/image-url";
 import type { Product } from "@/lib/products";
 
@@ -49,7 +50,7 @@ export function ProductDetail({ product: p }: { product: Product }) {
           </Reveal>
           <ul className="feature-grid">
             {p.features.map((f, i) => (
-              <li key={`${i}-${f}`}><Reveal variant="img" index={i % 3}><div className={`feature-card ${i % 2 ? "tone-sage" : ""}`}><span className="n">{String(i + 1).padStart(2, "0")}</span><h3>{f}</h3></div></Reveal></li>
+              <li key={`${i}-${f}`}><Reveal variant="img" index={i % 3}><div className={`feature-card ${i % 2 ? "tone-sage" : ""}`}><span className="n">{String(i + 1).padStart(2, "0")}</span><div><h3>{splitFeature(f).title}</h3>{splitFeature(f).desc && <p className="feature-desc">{splitFeature(f).desc}</p>}</div></div></Reveal></li>
             ))}
           </ul>
         </section>

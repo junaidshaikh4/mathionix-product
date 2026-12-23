@@ -92,14 +92,18 @@ button[type=submit]:disabled::before { content: ""; width: 14px; height: 14px; b
 
 /* tiles (one per product, own tone) */
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
-.tile { display: flex; flex-direction: column; background: var(--sand); border-radius: var(--r-lg); padding: clamp(1.5rem, 3.5vw, 2.75rem) clamp(1.5rem, 3.5vw, 2.75rem) 0; overflow: hidden; border: 1px solid var(--line); min-height: 520px; }
+.tile { display: flex; flex-direction: column; background: var(--sand); border-radius: var(--r-lg); padding: clamp(1.5rem, 3.5vw, 2.5rem); overflow: hidden; border: 1px solid var(--line); }
 .tile.tone-sage { background: var(--sage); }
 .tile h3 { font-size: 1.75rem; font-weight: 600; letter-spacing: -.03em; margin-bottom: .5rem; }
-.tile .muted { max-width: 38ch; }
-.tile-list { margin: 1rem 0 1.5rem; display: grid; gap: .4rem; font-size: .9375rem; }
+.tile .muted { max-width: 52ch; margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tile-list { margin: 1.5rem 0 2rem; display: grid; gap: 1rem; font-size: .9375rem; }
 .tile-list li { display: flex; gap: .6rem; } .tile-list li::before { content: ""; width: 5px; height: 5px; margin-top: .65em; border-radius: 50%; background: var(--accent); flex: none; }
 .tile .btn-secondary { border-color: var(--ink); }
-.tile .frame { margin: auto 0 0; width: 100%; max-width: none; }
+.tile-list strong { display: block; font-weight: 600; color: var(--ink); } .tile-desc { display: block; margin-top: .15rem; color: var(--muted); line-height: 1.5; }
+.tile-actions { margin-top: auto; padding-top: .5rem; }
+.tiles > * { display: flex; flex-direction: column; } .tiles > * > .tile { flex: 1; } /* equal-height cards, buttons aligned at the bottom */
+@media (max-width: 560px) { .tile .muted { -webkit-line-clamp: 5; } .tile { padding: 1.5rem 1.25rem; } } /* never cut the description mid-sentence on phones */
+.feature-desc { margin: .5rem 0 0; font-size: .9375rem; color: var(--muted); line-height: 1.5; }
 
 /* tabs */
 .tabs-bar { display: inline-flex; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; margin-bottom: 2rem; flex-wrap: wrap; }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { splitFeature } from "@/lib/feature-text";
 import { imageUrl } from "@/lib/image-url";
 
 export type ShowcaseItem = {
@@ -76,7 +77,7 @@ export function HeroShowcase({ items }: { items: ShowcaseItem[] }) {
                 <div className="frame-bar" aria-hidden="true"><span className="frame-dots"><i /><i /><i /></span><span className="frame-title">{item.name}</span></div>
                 <div className="win-text-body">
                   <p className="eyebrow">{item.category}</p>
-                  <ul className="tile-list">{item.features.slice(0, 5).map((f, i) => <li key={`${i}-${f}`}>{f}</li>)}</ul>
+                  <ul className="tile-list">{item.features.slice(0, 5).map((f, i) => <li key={`${i}-${f}`}><span>{splitFeature(f).title}</span></li>)}</ul>
                 </div>
               </figure>
             )}
@@ -96,7 +97,7 @@ export function HeroShowcase({ items }: { items: ShowcaseItem[] }) {
             <p className="lead" style={{ marginBottom: 0 }}>{item.summary}</p>
           </div>
           <div>
-            <ul className="list-lines">{item.features.slice(0, 4).map((f, i) => <li key={`${i}-${f}`}>{f}</li>)}</ul>
+            <ul className="list-lines">{item.features.slice(0, 4).map((f, i) => <li key={`${i}-${f}`}>{splitFeature(f).title}</li>)}</ul>
             <div className="actions">
               <Link className="btn btn-primary" href={item.href}>Explore {item.name}</Link>
               <Link className="btn btn-secondary" href="/contact">Book a Demo</Link>

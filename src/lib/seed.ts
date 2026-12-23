@@ -2,9 +2,13 @@
 export const SEED_PRODUCTS = [
   {
     slug: "crm", name: "CRM Platform", category: "CRM",
-    short: "Manage customers, workflows and operations from one system.",
+    short: "An all-in-one CRM platform to manage customer relationships, generate leads, streamline sales and marketing, and track business performance from one centralized workspace.",
     full: "A business-focused CRM that helps companies manage their customers, business operations and workflows in one place.",
-    feature: ["Customer relationship management", "Business workflow management", "Operational visibility", "Centralized information", "Productivity and collaboration"],
+    feature: [
+      "Contact Management: Organize and manage customer and prospect information in one centralized database.",
+      "Company Management: Manage company profiles, business information, associated contacts, and relationships.",
+      "Lead Management: Capture, qualify, assign, and track leads throughout the sales journey.",
+    ],
     benefit: ["One shared record of every customer", "Clearer view of operations", "Less time spent coordinating work"],
     use_case: ["Customer information spread across tools and people", "Workflows that depend on manual follow-up", "Limited visibility into day-to-day operations"],
   },
