@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { ButtonLink } from "@/components/ButtonLink";
 import { CtaBand } from "@/components/CtaBand";
-import { Frame } from "@/components/Frame";
-import { ProductTabs } from "@/components/ProductTabs";
+import { HeroShowcase } from "@/components/HeroShowcase";
 import { ProductTile } from "@/components/ProductTile";
 import { Reveal } from "@/components/Reveal";
 import { security, workSteps } from "@/content/site";
@@ -11,7 +10,6 @@ import { getPublishedProducts } from "@/lib/products";
 
 export default async function Home() {
   const [c, products] = await Promise.all([getContent(), getPublishedProducts()]);
-  const hero = products.find((p) => p.cover);
   return (
     <>
       <section className="hero container center">
@@ -23,12 +21,18 @@ export default async function Home() {
             <ButtonLink href={c.cta_secondary_href || "/contact"} variant="secondary">{c.cta_secondary_text}</ButtonLink>
           </div>
         </Reveal>
-        {hero && (
-          <Reveal variant="img">
-            <div className="stage"><Frame file={hero.cover} alt={`${hero.name} interface`} title={hero.name} priority /></div>
-          </Reveal>
-        )}
       </section>
+
+      {products.length > 0 && (
+        <section className="showcase container" aria-label="Product showcase">
+          <HeroShowcase
+            items={products.map((p) => ({
+              id: p.id, name: p.name, category: p.category, summary: p.short_description, features: p.features, href: `/products/${p.slug}`, demoUrl: p.demo_url,
+              screens: [p.cover, ...p.screenshots.map((x) => x.file)].filter((f): f is string => !!f),
+            }))}
+          />
+        </section>
+      )}
 
       {products.length > 0 && (
         <section className="sec container" aria-labelledby="prod">
@@ -41,18 +45,6 @@ export default async function Home() {
           <div className="tiles">
             {products.map((p, i) => <Reveal key={p.id} variant="img" index={i}><ProductTile product={p} index={i} /></Reveal>)}
           </div>
-        </section>
-      )}
-
-      {products.some((p) => p.cover) && (
-        <section className="sec sec-tight container" aria-labelledby="exp">
-          <Reveal>
-            <div className="sec-head">
-              <div><p className="eyebrow">Product experience</p><h2 id="exp">See each product at work.</h2></div>
-              <p className="lead">Real screens from the applications, with the capabilities that exist today.</p>
-            </div>
-            <ProductTabs items={products.map((p) => ({ id: p.id, name: p.name, category: p.category, summary: p.short_description, features: p.features, href: `/products/${p.slug}`, cover: p.cover }))} />
-          </Reveal>
         </section>
       )}
 

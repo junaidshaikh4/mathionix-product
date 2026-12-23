@@ -27,8 +27,8 @@ export const CONTENT_FIELDS: Field[] = [
 export const DEFAULTS: Record<string, string> = {
   hero_title: "Powering better businesses through intelligent technology.",
   hero_body: "A CRM platform and an AI application, built to help organizations operate more efficiently.",
-  cta_primary_text: "Explore Our Products", cta_primary_href: "/products",
-  cta_secondary_text: "Talk to Our Team", cta_secondary_href: "/contact",
+  cta_primary_text: "Explore Products", cta_primary_href: "/products",
+  cta_secondary_text: "Book a Demo", cta_secondary_href: "/contact",
   company_intro: "Mathionix builds useful technology for businesses, developed with a focus on quality, security and long-term maintainability.",
   about_intro: "We build practical software for businesses, with an engineering approach centred on quality, security and maintainability.",
   about_mission: "", about_vision: "",
