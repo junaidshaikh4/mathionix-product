@@ -40,12 +40,27 @@ export function ProductDetail({ product: p }: { product: Product }) {
 
       <div className="container sec">
         {p.full_description && <Reveal><div className="prose">{p.full_description.split(/\n{2,}/).map((para, i) => <p key={i}>{para}</p>)}</div></Reveal>}
-        <div style={{ marginTop: "3rem" }}>
-          <Rows title="Key features" items={p.features} />
+      </div>
+
+      {p.features.length > 0 && (
+        <section className="container sec-tight" aria-labelledby="features">
+          <Reveal>
+            <div className="sec-head"><div><p className="eyebrow">Features</p><h2 id="features">What {p.name} includes.</h2></div><p className="lead">The capabilities available in the product today.</p></div>
+          </Reveal>
+          <ul className="feature-grid">
+            {p.features.map((f, i) => (
+              <li key={`${i}-${f}`}><Reveal variant="img" index={i % 3}><div className={`feature-card ${i % 2 ? "tone-sage" : ""}`}><span className="n">{String(i + 1).padStart(2, "0")}</span><h3>{f}</h3></div></Reveal></li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {(p.benefits.length > 0 || p.useCases.length > 0) && (
+        <div className="container sec-tight">
           <Rows title="Benefits" items={p.benefits} />
           <Rows title="Use cases" items={p.useCases} />
         </div>
-      </div>
+      )}
 
       {p.faqs.length > 0 && (
         <section className="container sec" aria-labelledby="faq">
