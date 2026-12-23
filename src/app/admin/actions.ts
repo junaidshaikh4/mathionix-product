@@ -13,7 +13,7 @@ import { rateLimited } from "@/lib/rate-limit";
 import { clearSessionCookie, readSessionToken, requireAdmin, setSessionCookie } from "@/lib/session";
 import { removeFiles, storeImage } from "@/lib/uploads";
 
-export type FormState = { error?: string } | null;
+export type FormState = { error?: string; field?: string; ok?: string } | null;
 
 /** Known app errors are shown as-is; database/library errors are logged and replaced with a generic message. */
 function userMessage(e: unknown): string {
@@ -83,7 +83,10 @@ export async function saveProductAction(_: FormState, fd: FormData): Promise<For
     features: fd.getAll("features").map(String), benefits: fd.getAll("benefits").map(String), useCases: fd.getAll("useCases").map(String),
     faqs: faqPairs(fd),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].path[0] === "faqs" ? "Each FAQ needs both a question and an answer." : parsed.error.issues[0].message };
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0], field = String(issue.path[0]);
+    return { error: field === "faqs" ? "Each FAQ needs both a question and an answer." : issue.message, field };
+  }
 
   const stored: string[] = [];
   let savedId: number;
@@ -104,9 +107,12 @@ export async function saveProductAction(_: FormState, fd: FormData): Promise<For
     savedId = r.id;
   } catch (e) {
     await removeFiles(stored); // no orphaned files when the save fails
-    return { error: userMessage(e) };
+    const msg = userMessage(e);
+    return { error: msg, field: msg.startsWith("That value is already in use") ? "slug" : undefined };
   }
   done();
+  // Editing stays on the page (no jump to the top); creating moves to the new product's edit page.
+  if (id) return { ok: "Product saved." };
   redirect(`/admin/products/${savedId}?msg=saved`);
 }
 

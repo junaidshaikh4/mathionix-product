@@ -21,9 +21,9 @@ export function ScreenGallery({ name, screens }: { name: string; screens: string
         </div>
       </div>
       {screens.length > 1 && (
-        <div className="thumbs" role="group" aria-label={`${name} screens`}>
+        <div className="shot-thumbs" role="group" aria-label={`${name} screens`}>
           {screens.map((s, n) => (
-            <button key={`${n}-${s}`} type="button" className="thumb" aria-label={`Show screen ${n + 1} of ${screens.length}`} aria-current={n === i} onClick={() => setI(n)}>
+            <button key={`${n}-${s}`} type="button" className="shot-thumb" aria-label={`Show screen ${n + 1} of ${screens.length}`} aria-current={n === i} onClick={() => setI(n)}>
               <img src={imageUrl(s, 320)} alt="" width={320} height={180} loading="lazy" decoding="async" />
             </button>
           ))}

@@ -27,7 +27,7 @@ export default async function EditProduct({ params }: { params: Promise<{ id: st
         {p.status !== "archived" && status("archived", "Archive", true)}
         <form action={deleteProductAction}><input type="hidden" name="id" value={p.id} /><ConfirmButton label="Delete" confirmLabel="Yes, delete permanently" danger /></form>
       </div>
-      <ProductForm key={p.version} product={p} categories={await getCategories()} />
+      <ProductForm product={p} categories={await getCategories()} />
     </>
   );
 }
